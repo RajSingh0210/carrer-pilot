@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.next
+**/.next-e2e
+e2e
+**/coverage
+**/src/generated
+**/.env
+**/.env.*
+.git
+docs
+*.md
+backups

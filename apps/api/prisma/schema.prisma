@@ -1,0 +1,667 @@
+// Tables arrive with the feature that uses them.
+// The full target schema is described in docs/database-design.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  /// Always lower case. Enforced by a CHECK constraint in the migration.
+  email        String   @unique @db.VarChar(254)
+  fullName     String   @map("full_name") @db.VarChar(100)
+  passwordHash String   @map("password_hash")
+  /// Null until the user proves that the address is theirs.
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  /// IANA name, such as "Asia/Kolkata". Decides which calendar day study counts for.
+  timeZone     String   @default("UTC") @map("time_zone") @db.VarChar(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions      Session[]
+  tokens        AccountToken[]
+  profile       CareerProfile?
+  projects      Project[]
+  resume        Resume?
+  skills        UserSkill[]
+  assessments   Assessment[]
+  studyPlans    StudyPlan[]
+  studySessions StudySession[]
+  checkins      DailyCheckin[]
+  snapshots     ProgressSnapshot[]
+  conversations AiConversation[]
+  quizzes       PracticeQuiz[]
+  decisions     RecommendationDecision[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  /// SHA-256 of the cookie token. The raw token is never stored.
+  tokenHash  String   @unique @map("token_hash") @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  /// Hard end of the session, regardless of activity.
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+enum AccountTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+
+  @@map("account_token_purpose")
+}
+
+/// A link sent by email. A new one replaces the previous one for the same purpose.
+model AccountToken {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  purpose   AccountTokenPurpose
+  /// SHA-256 of the token in the link. The raw token is never stored.
+  tokenHash String              @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime            @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, purpose])
+  @@index([expiresAt])
+  @@map("account_tokens")
+}
+
+enum SkillCategory {
+  PROGRAMMING_LANGUAGES
+  FRONTEND
+  BACKEND
+  DATABASES
+  CLOUD_DEVOPS
+  AI_ML
+  FUNDAMENTALS
+
+  @@map("skill_category")
+}
+
+/// What the user says about themselves. Never mixed with measured levels.
+enum SelfRating {
+  NOVICE
+  BASIC
+  WORKING
+  ADVANCED
+  EXPERT
+
+  @@map("self_rating")
+}
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
+
+  @@map("confidence_level")
+}
+
+enum AssessmentStatus {
+  IN_PROGRESS
+  SUBMITTED
+  ABANDONED
+
+  @@map("assessment_status")
+}
+
+enum GradedBy {
+  RULES
+  AI
+  MIXED
+
+  @@map("graded_by")
+}
+
+enum ResumeAnalysisMethod {
+  AI
+  KEYWORD
+
+  @@map("resume_analysis_method")
+}
+
+enum StudyStyle {
+  HANDS_ON
+  BALANCED
+  THEORY_FIRST
+
+  @@map("study_style")
+}
+
+enum LightDayMode {
+  LIGHT
+  OFF
+
+  @@map("light_day_mode")
+}
+
+enum StudyPlanStatus {
+  GENERATING
+  /// Generation stopped and needs the user to resume it.
+  PAUSED
+  ACTIVE
+  /// Replaced by a newer version.
+  ARCHIVED
+
+  @@map("study_plan_status")
+}
+
+enum StudyModuleKind {
+  SKILL
+  PROJECT
+  INTERVIEW
+
+  @@map("study_module_kind")
+}
+
+enum TaskKind {
+  LEARN
+  PRACTICE
+  PROJECT
+  INTERVIEW
+  REVISION
+  CHECKPOINT
+
+  @@map("task_kind")
+}
+
+enum TaskDifficulty {
+  EASY
+  MEDIUM
+  HARD
+
+  @@map("task_difficulty")
+}
+
+enum TaskStatus {
+  TODO
+  DONE
+  SKIPPED
+
+  @@map("task_status")
+}
+
+enum StudySessionStatus {
+  RUNNING
+  PAUSED
+  FINISHED
+
+  @@map("study_session_status")
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+
+  @@map("ai_message_role")
+}
+
+enum PracticeFormat {
+  MIXED
+  MULTIPLE_CHOICE
+  SHORT_ANSWER
+  CODING
+
+  @@map("practice_format")
+}
+
+enum PracticeStatus {
+  IN_PROGRESS
+  SUBMITTED
+
+  @@map("practice_status")
+}
+
+enum RecommendationKind {
+  REINFORCE
+  CATCH_UP
+  REBUILD
+  PACE
+  MEASURE
+
+  @@map("recommendation_kind")
+}
+
+enum RecommendationOutcome {
+  APPLIED
+  DISMISSED
+
+  @@map("recommendation_outcome")
+}
+
+model Skill {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  slug      String        @unique @db.VarChar(60)
+  name      String        @db.VarChar(80)
+  category  SkillCategory
+  position  Int
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roleSkills RoleSkill[]
+  userSkills UserSkill[]
+  results    AssessmentResult[]
+  modules    StudyModule[]
+  quizzes    PracticeQuiz[]
+
+  @@map("skills")
+}
+
+model TargetRole {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  slug      String   @unique @db.VarChar(60)
+  title     String   @db.VarChar(100)
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  skills   RoleSkill[]
+  profiles CareerProfile[]
+
+  @@map("target_roles")
+}
+
+model RoleSkill {
+  targetRoleId  String @map("target_role_id") @db.Uuid
+  skillId       String @map("skill_id") @db.Uuid
+  /// 0 to 100, on the same scale as an assessed level.
+  requiredLevel Int    @map("required_level")
+  /// 1 (useful) to 5 (essential).
+  importance    Int
+
+  targetRole TargetRole @relation(fields: [targetRoleId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([targetRoleId, skillId])
+  @@index([skillId])
+  @@map("role_skills")
+}
+
+/// Columns are nullable because onboarding saves one step at a time.
+model CareerProfile {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  userId          String       @unique @map("user_id") @db.Uuid
+  currentRole     String?      @map("current_job_title") @db.VarChar(100)
+  yearsExperience Decimal?     @map("years_experience") @db.Decimal(3, 1)
+  /// Whole rupees a year.
+  currentSalary   Int?         @map("current_salary")
+  targetRoleId    String?      @map("target_role_id") @db.Uuid
+  targetTitle     String?      @map("target_title") @db.VarChar(100)
+  /// Whole rupees a year.
+  targetSalary    Int?         @map("target_salary")
+  startDate       DateTime?    @map("start_date") @db.Date
+  durationDays    Int?         @map("duration_days")
+  dailyMinutesMin Int?         @map("daily_minutes_min")
+  dailyMinutesMax Int?         @map("daily_minutes_max")
+  /// Skills the user has that the catalogue does not cover.
+  otherSkills     String[]     @default([]) @map("other_skills")
+  studyStyle      StudyStyle   @default(BALANCED) @map("study_style")
+  /// 0 is Sunday, 6 is Saturday.
+  lightWeekday    Int          @default(0) @map("light_weekday")
+  lightDayMode    LightDayMode @default(LIGHT) @map("light_day_mode")
+  /// Free text for the plan writer, such as "I learn best from small projects".
+  studyNotes      String       @default("") @map("study_notes") @db.VarChar(500)
+  completedAt     DateTime?    @map("completed_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetRole TargetRole? @relation(fields: [targetRoleId], references: [id], onDelete: Restrict)
+
+  @@index([targetRoleId])
+  @@map("career_profiles")
+}
+
+model Project {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  position         Int
+  name             String   @db.VarChar(120)
+  description      String   @db.VarChar(2000)
+  technologies     String[]
+  responsibilities String   @db.VarChar(2000)
+  url              String?  @db.VarChar(500)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, position])
+  @@map("projects")
+}
+
+/// The latest resume. Only its text is kept, not the file.
+model Resume {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  userId         String                @unique @map("user_id") @db.Uuid
+  fileName       String                @map("file_name") @db.VarChar(200)
+  pageCount      Int                   @map("page_count")
+  text           String
+  analysisMethod ResumeAnalysisMethod? @map("analysis_method")
+  /// Unconfirmed suggestions. The profile changes only when the user confirms them.
+  suggestions    Json?
+  analysedAt     DateTime?             @map("analysed_at") @db.Timestamptz(3)
+  confirmedAt    DateTime?             @map("confirmed_at") @db.Timestamptz(3)
+  uploadedAt     DateTime              @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("resumes")
+}
+
+/// The current state of one skill. assessed_* is a copy of the newest AssessmentResult.
+model UserSkill {
+  userId         String           @map("user_id") @db.Uuid
+  skillId        String           @map("skill_id") @db.Uuid
+  selfRating     SelfRating?      @map("self_rating")
+  assessedLevel  Int?             @map("assessed_level")
+  confidence     ConfidenceLevel?
+  lastAssessedAt DateTime?        @map("last_assessed_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([userId, skillId])
+  @@index([skillId])
+  @@map("user_skills")
+}
+
+model Assessment {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  status      AssessmentStatus @default(IN_PROGRESS)
+  /// Snapshot of the questions, including answer keys. Never sent before submission.
+  questions   Json
+  /// Question id to the user's answer.
+  answers     Json             @default("{}")
+  /// Question id to its outcome, written once at submission.
+  grading     Json?
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  submittedAt DateTime?        @map("submitted_at") @db.Timestamptz(3)
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  results AssessmentResult[]
+
+  @@index([userId, createdAt])
+  @@map("assessments")
+}
+
+/// One skill's score in one assessment. Rows are only ever added.
+model AssessmentResult {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  assessmentId    String          @map("assessment_id") @db.Uuid
+  skillId         String          @map("skill_id") @db.Uuid
+  score           Int
+  confidence      ConfidenceLevel
+  gradedBy        GradedBy        @map("graded_by")
+  questionsGraded Int             @map("questions_graded")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, skillId])
+  @@index([skillId])
+  @@map("assessment_results")
+}
+
+/// One version of a user's roadmap. A change creates a new version, so history is never edited.
+model StudyPlan {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  version        Int
+  status         StudyPlanStatus @default(GENERATING)
+  /// Why this version exists, such as "Week 3 rewritten".
+  reason         String          @db.VarChar(200)
+  startDate      DateTime        @map("start_date") @db.Date
+  endDate        DateTime        @map("end_date") @db.Date
+  /// Snapshot of the goal, preferences and skill priorities the schedule was calculated from.
+  inputs         Json
+  /// What stopped generation. Shown to the user.
+  pauseReason    String?         @map("pause_reason") @db.VarChar(300)
+  /// Held by the worker that is writing this plan. A write with an old token is refused.
+  leaseToken     String?         @map("lease_token") @db.Uuid
+  leaseExpiresAt DateTime?       @map("lease_expires_at") @db.Timestamptz(3)
+  activatedAt    DateTime?       @map("activated_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weeks   StudyWeek[]
+  modules StudyModule[]
+
+  @@unique([userId, version])
+  @@map("study_plans")
+}
+
+model StudyWeek {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  planId       String    @map("plan_id") @db.Uuid
+  number       Int
+  startDate    DateTime  @map("start_date") @db.Date
+  endDate      DateTime  @map("end_date") @db.Date
+  milestone    String    @default("") @db.VarChar(400)
+  /// The user's request for this week only, when it was rewritten.
+  instructions String?   @db.VarChar(500)
+  /// Null until the AI has written this week's content.
+  writtenAt    DateTime? @map("written_at") @db.Timestamptz(3)
+
+  plan  StudyPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  tasks DailyTask[]
+
+  @@unique([planId, number])
+  @@map("study_weeks")
+}
+
+model StudyModule {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  planId             String          @map("plan_id") @db.Uuid
+  skillId            String?         @map("skill_id") @db.Uuid
+  kind               StudyModuleKind
+  position           Int
+  title              String          @db.VarChar(160)
+  objectives         String[]        @default([])
+  completionCriteria String[]        @default([]) @map("completion_criteria")
+
+  plan  StudyPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  skill Skill?      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  tasks DailyTask[]
+
+  @@unique([planId, position])
+  @@index([skillId])
+  @@map("study_modules")
+}
+
+/// The schedule (date, kind, minutes, skills) is ours. The wording comes from the AI.
+model DailyTask {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  weekId             String          @map("week_id") @db.Uuid
+  moduleId           String?         @map("module_id") @db.Uuid
+  scheduledFor       DateTime        @map("scheduled_for") @db.Date
+  /// Order within the day.
+  position           Int
+  kind               TaskKind
+  estimatedMinutes   Int             @map("estimated_minutes")
+  /// Slugs of the skills the task covers.
+  skillSlugs         String[]        @default([]) @map("skill_slugs")
+  title              String          @db.VarChar(160)
+  objective          String          @default("") @db.VarChar(400)
+  instructions       String          @default("") @db.VarChar(2000)
+  completionCriteria String          @default("") @map("completion_criteria") @db.VarChar(400)
+  difficulty         TaskDifficulty?
+  /// Shared by the copies of a task in later plan versions, so its progress is one thing.
+  trackingId         String          @default(uuid(7)) @map("tracking_id") @db.Uuid
+  status             TaskStatus      @default(TODO)
+  /// The user's calendar date. Set only while the status is DONE.
+  completedOn        DateTime?       @map("completed_on") @db.Date
+  notes              String          @default("") @db.VarChar(2000)
+
+  week          StudyWeek        @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  module        StudyModule?     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  sessions      StudySession[]
+  conversations AiConversation[]
+
+  @@unique([weekId, scheduledFor, position])
+  @@index([trackingId])
+  @@index([moduleId])
+  @@map("daily_tasks")
+}
+
+/// Time measured by the study timer. The server does the measuring.
+model StudySession {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  userId        String             @map("user_id") @db.Uuid
+  /// Null for study that belongs to no task.
+  taskId        String?            @map("task_id") @db.Uuid
+  status        StudySessionStatus @default(RUNNING)
+  /// The user's calendar date when the session started. All its time counts for this day.
+  studyDate     DateTime           @map("study_date") @db.Date
+  startedAt     DateTime           @default(now()) @map("started_at") @db.Timestamptz(3)
+  /// Start of the stretch being measured now. Null unless running.
+  runningSince  DateTime?          @map("running_since") @db.Timestamptz(3)
+  /// Time from earlier stretches, without pauses.
+  activeSeconds Int                @default(0) @map("active_seconds")
+  endedAt       DateTime?          @map("ended_at") @db.Timestamptz(3)
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task DailyTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId, studyDate])
+  @@index([taskId])
+  @@map("study_sessions")
+}
+
+model DailyCheckin {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  date          DateTime @db.Date
+  studied       String   @db.VarChar(1000)
+  completed     String   @db.VarChar(1000)
+  difficult     String   @db.VarChar(1000)
+  /// 1 (not at all) to 5 (very).
+  confidence    Int
+  needsRevision Boolean  @map("needs_revision")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("daily_checkins")
+}
+
+/// Roadmap completion at the end of each active day. Unlike study time, it cannot be worked out
+/// later, because a new roadmap version changes the total.
+model ProgressSnapshot {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  date       DateTime @db.Date
+  tasksDone  Int      @map("tasks_done")
+  tasksTotal Int      @map("tasks_total")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("progress_snapshots")
+}
+
+/// A chat with the mentor. Created with its first answer, so it is never empty.
+model AiConversation {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// The task the chat was opened from.
+  taskId    String?  @map("task_id") @db.Uuid
+  title     String   @db.VarChar(80)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task     DailyTask?  @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  messages AiMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([taskId])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  role           AiMessageRole
+  content        String
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+/// Practice on one skill with questions written by AI. Its score never changes a measured level.
+model PracticeQuiz {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  skillId     String         @map("skill_id") @db.Uuid
+  /// What the user asked to focus on, or empty.
+  topic       String         @db.VarChar(200)
+  difficulty  TaskDifficulty
+  format      PracticeFormat
+  status      PracticeStatus @default(IN_PROGRESS)
+  /// Same shapes as in assessments, including answer keys.
+  questions   Json
+  answers     Json           @default("{}")
+  grading     Json?
+  /// 0 to 100. Null until submitted, or when nothing could be graded.
+  score       Int?
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  submittedAt DateTime?      @map("submitted_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([skillId])
+  @@map("practice_quizzes")
+}
+
+/// Open recommendations are calculated on request. Only the user's decisions are stored.
+model RecommendationDecision {
+  id        String                @id @default(uuid(7)) @db.Uuid
+  userId    String                @map("user_id") @db.Uuid
+  /// Names the situation, including its evidence. New evidence makes a new key.
+  key       String                @db.VarChar(300)
+  kind      RecommendationKind
+  outcome   RecommendationOutcome
+  title     String                @db.VarChar(200)
+  reason    String                @db.VarChar(1000)
+  evidence  String[]
+  /// The task changes that were shown to the user.
+  changes   Json
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@map("recommendation_decisions")
+}

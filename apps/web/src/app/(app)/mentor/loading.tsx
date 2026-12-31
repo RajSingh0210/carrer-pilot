@@ -1,0 +1,5 @@
+import { PageSkeleton } from "@/components/page-skeleton";
+
+const Loading = () => <PageSkeleton label="Loading the mentor" />;
+
+export default Loading;

@@ -1,0 +1,6 @@
+{$DOMAIN} {
+	# Browsers that have visited once will refuse plain HTTP for a year.
+	header Strict-Transport-Security "max-age=31536000"
+	# Caddy replaces any X-Forwarded-For a visitor sends, and the API's rate limits rely on that.
+	reverse_proxy web:3001
+}

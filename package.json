@@ -1,0 +1,49 @@
+{
+  "name": "careerpilot-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "e2e"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @careerpilot/api\" \"npm run dev -w @careerpilot/web\"",
+    "dev:api": "npm run dev -w @careerpilot/api",
+    "dev:web": "npm run dev -w @careerpilot/web",
+    "build": "npm run build -w @careerpilot/api && npm run build -w @careerpilot/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @careerpilot/e2e",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose stop postgres",
+    "db:generate": "npm run db:generate -w @careerpilot/api",
+    "db:migrate": "npm run db:migrate -w @careerpilot/api",
+    "db:deploy": "npm run db:deploy -w @careerpilot/api",
+    "db:studio": "npm run db:studio -w @careerpilot/api",
+    "db:seed": "npm run db:seed -w @careerpilot/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "concurrently": "^9.2.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.1"
+    },
+    "prisma": {
+      "mysql2": "^3.27.0"
+    }
+  }
+}
